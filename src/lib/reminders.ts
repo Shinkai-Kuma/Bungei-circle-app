@@ -34,8 +34,14 @@ export function buildLineReminderMessage(params: {
     );
   }
 
-  if (keyHolder) {
+  if (
+    keyHolder &&
+    keyHolder.line_user_id !== 'init' &&
+    keyHolder.holder_name !== '未設定'
+  ) {
     lines.push(`現在のカギ所持: ${keyHolder.holder_name}さん`);
+  } else if (keyHolder) {
+    lines.push(`現在のカギ所持: 鍵を持っている人はいません`);
   }
 
   if (includeStatusSummary) {

@@ -1,4 +1,4 @@
-import { Check, KeyRound, Loader2 } from 'lucide-react';
+import { Check, KeyRound, Loader2, RotateCcw } from 'lucide-react';
 import { formatRelativeTimeJa, formatUpdatedTimestamp } from '../lib/formatters';
 import type { KeyHolder, UserIdentity } from '../types/club';
 
@@ -7,7 +7,9 @@ interface KeyHolderBannerProps {
   currentUser: UserIdentity;
   isLoading: boolean;
   isClaiming: boolean;
+  isReturning: boolean;
   onClaimKey: () => void;
+  onReturnKey: () => void;
 }
 
 function CuteKeyTagIllustration({ isMine }: { isMine: boolean }) {
@@ -80,7 +82,9 @@ export function KeyHolderBanner({
   currentUser,
   isLoading,
   isClaiming,
+  isReturning,
   onClaimKey,
+  onReturnKey,
 }: KeyHolderBannerProps) {
   const isUnset =
     !keyHolder ||
@@ -138,10 +142,10 @@ export function KeyHolderBanner({
               </div>
             ) : (
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="font-cute text-2xl sm:text-3xl font-bold tracking-tight text-[#A39590]">
-                  未設定
+                <h1 className="font-cute text-xl sm:text-2xl font-bold tracking-tight text-[#7C6F6B]">
+                  鍵を持っている人はいません
                 </h1>
-                <span className="text-sm text-[#7C6F6B]">
+                <span className="text-sm text-[#8C7E79]">
                   カギを受け取ったらボタンを押してください
                 </span>
               </div>
@@ -149,12 +153,32 @@ export function KeyHolderBanner({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {!isUnset && (
+            <button
+              type="button"
+              onClick={onReturnKey}
+              disabled={isReturning || isClaiming || isLoading}
+              className={`flex-1 sm:flex-initial min-h-[48px] px-5 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${
+                isHeldByMe
+                  ? 'bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98] shadow-sm shadow-rose-900/10'
+                  : 'bg-white text-[#5C4946] border border-[#E8D5CF] hover:bg-[#FFF5F3]'
+              } disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+              {isReturning ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RotateCcw className="h-4 w-4" />
+              )}
+              <span>鍵を返した</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onClaimKey}
-            disabled={isClaiming || isLoading}
-            className={`w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            disabled={isClaiming || isReturning || isLoading}
+            className={`flex-1 sm:flex-initial min-h-[48px] px-6 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 ${
               isHeldByMe
                 ? 'bg-[#FFF5F3] text-[#5C4946] border border-[#E8D5CF] hover:bg-[#FCECE9] focus-visible:outline-rose-500'
                 : 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-[0.98] shadow-sm shadow-emerald-900/10 focus-visible:outline-emerald-600'

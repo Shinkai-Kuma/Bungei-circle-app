@@ -19,6 +19,7 @@ import {
   fetchEvents,
   fetchKeyHolder,
   fetchMembers,
+  returnKeyHolder,
   sendDirectMessage,
   updateEvent,
   upsertAttendance,
@@ -109,6 +110,7 @@ export default function App() {
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isClaimingKey, setIsClaimingKey] = useState<boolean>(false);
+  const [isReturningKey, setIsReturningKey] = useState<boolean>(false);
   const [isCreatingEvent, setIsCreatingEvent] = useState<boolean>(false);
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<boolean>(false);
   const [isDeletingEvent, setIsDeletingEvent] = useState<boolean>(false);
@@ -534,6 +536,17 @@ export default function App() {
     }
     setIsClaimingKey(false);
     showNotice(`${currentUser.displayName} さんがカギを受け取りました`);
+  };
+
+  const handleReturnKey = async () => {
+    setIsReturningKey(true);
+    const result = await returnKeyHolder();
+    setKeyHolder(result.data);
+    if (result.supabaseError) {
+      setSupabaseError(result.supabaseError);
+    }
+    setIsReturningKey(false);
+    showNotice('カギを返却しました（鍵を持っている人はいません）');
   };
 
   const handleSelectEvent = (eventId: string) => {
@@ -972,7 +985,9 @@ export default function App() {
           currentUser={currentUser}
           isLoading={isLoading}
           isClaiming={isClaimingKey}
+          isReturning={isReturningKey}
           onClaimKey={handleClaimKey}
+          onReturnKey={handleReturnKey}
         />
 
         {/* Identity & Test Guest Mode Bar */}

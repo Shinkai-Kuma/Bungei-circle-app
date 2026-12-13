@@ -427,6 +427,45 @@ export async function claimKeyHolder(user: UserIdentity): Promise<RepositoryResu
   return { data: payload, source: 'local_demo' };
 }
 
+export async function returnKeyHolder(): Promise<RepositoryResult<KeyHolder>> {
+  const payload: KeyHolder = {
+    id: 1,
+    holder_name: '未設定',
+    line_user_id: 'init',
+    updated_at: new Date().toISOString(),
+  };
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('key_holder')
+        .upsert(payload, { onConflict: 'id' })
+        .select('id, holder_name, line_user_id, updated_at')
+        .single();
+
+      if (error) throw error;
+
+      return {
+        data: {
+          id: Number(data.id),
+          holder_name: String(data.holder_name),
+          line_user_id: String(data.line_user_id),
+          updated_at: String(data.updated_at),
+        },
+        source: 'supabase',
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Supabase key_holder return failed';
+      writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
+      return { data: payload, source: 'local_demo', supabaseError: message };
+    }
+  }
+
+  writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
+  return { data: payload, source: 'local_demo' };
+}
+
 export async function fetchEvents(): Promise<RepositoryResult<ClubEvent[]>> {
   const defaults = getDefaultDemoData();
 
