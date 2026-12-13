@@ -1,0 +1,6 @@
+{
+  "name": "CircleLink — サークル出欠・カギ管理",
+  "description": "LINE LIFF連携・テスト用ゲストモード対応の大学サークル向けカギ管理＆出欠確認Webアプリ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
