@@ -89,7 +89,31 @@ export function DirectMessagePanel({
         id="direct-messages"
         className="bg-white border border-[#EFE3DD] rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center text-center min-h-[420px] space-y-4"
       >
-        <MessageCircleHeart className="h-10 w-10 text-rose-300" />
+        <div
+          aria-hidden="true"
+          className="h-16 w-16 rounded-2xl bg-[#FFF3F1] border border-[#F5D8D3] flex items-center justify-center"
+        >
+          <svg viewBox="0 0 64 64" className="h-10 w-10" fill="none">
+            <rect
+              x="10"
+              y="18"
+              width="44"
+              height="30"
+              rx="8"
+              fill="#FFFFFF"
+              stroke="#FB7185"
+              strokeWidth="2.5"
+            />
+            <path
+              d="M14 23L32 36L50 23"
+              stroke="#FB7185"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="48" cy="18" r="5" fill="#FDE68A" stroke="#F59E0B" strokeWidth="2" />
+          </svg>
+        </div>
         <div className="space-y-1.5">
           <h2 className="font-cute text-base font-bold text-[#2B2523]">
             {unreadPartners.length > 0
@@ -267,10 +291,10 @@ export function DirectMessagePanel({
                 }`}
               >
                 <div
-                  className={`max-w-[82%] sm:max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                  className={`max-w-[82%] sm:max-w-[75%] px-4 py-2.5 rounded-[22px] text-sm leading-relaxed whitespace-pre-wrap break-words shadow-2xs ${
                     isMine
-                      ? 'bg-emerald-600 text-white rounded-br-sm'
-                      : 'bg-white border border-[#EFE3DD] text-[#2B2523] rounded-bl-sm'
+                      ? 'bg-emerald-600 text-white rounded-br-md'
+                      : 'bg-white border border-[#EFE3DD] text-[#2B2523] rounded-bl-md'
                   }`}
                 >
                   {msg.body}

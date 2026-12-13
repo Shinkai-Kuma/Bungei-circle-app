@@ -3,6 +3,7 @@ import { formatEventDateParts, getDeadlineStatus } from './formatters';
 import type {
   AttendanceRecord,
   ClubEvent,
+  ClubMember,
   EventReminderPreference,
   KeyHolder,
   ReminderLeadTime,
@@ -49,6 +50,45 @@ export function buildLineReminderMessage(params: {
 
   lines.push('');
   lines.push('まだ回答していない方は出欠の入力をお願いします！');
+
+  if (typeof window !== 'undefined' && window.location?.href) {
+    lines.push(window.location.href);
+  }
+
+  return lines.join('\n');
+}
+
+export function buildUnansweredNudgeMessage(params: {
+  event: ClubEvent;
+  unansweredMembers: ClubMember[];
+}): string {
+  const { event, unansweredMembers } = params;
+  const dateParts = formatEventDateParts(event.event_date);
+  const deadline = getDeadlineStatus(event.response_deadline);
+
+  const lines: string[] = [
+    `【出欠回答のお願い】`,
+    `「${event.title}」の出欠入力をお願いします！`,
+    `日時: ${dateParts.fullText}`,
+    `場所: ${event.location}`,
+  ];
+
+  if (deadline.hasDeadline) {
+    lines.push(
+      `回答締切: ${deadline.formatted}${deadline.isExpired ? '（締切済み）' : ''}`
+    );
+  }
+
+  if (unansweredMembers.length > 0) {
+    lines.push('');
+    lines.push(`未回答（${unansweredMembers.length}名）:`);
+    for (const member of unansweredMembers) {
+      lines.push(`・${member.display_name}さん`);
+    }
+  }
+
+  lines.push('');
+  lines.push('ご確認のうえ、お早めに回答をお願いいたします！');
 
   if (typeof window !== 'undefined' && window.location?.href) {
     lines.push(window.location.href);

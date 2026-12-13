@@ -12,6 +12,12 @@
     scroll-behavior: smooth;
   }
 
+  body {
+    background-color: #FDF8F6;
+    background-image: radial-gradient(#EBD8D0 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
   .font-cute {
     font-family: var(--font-cute);
   }

@@ -7,6 +7,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   Hourglass,
   KeyRound,
   Loader2,
@@ -16,6 +18,7 @@ import {
   Pencil,
   Send,
   Trash2,
+  UserCheck,
   Users,
   X,
   XCircle,
@@ -28,10 +31,15 @@ import {
   toDateTimeLocalValue,
 } from '../lib/formatters';
 import {
+  buildUnansweredNudgeMessage,
+  getLineShareHref,
+} from '../lib/reminders';
+import {
   ATTENDANCE_STATUSES,
   type AttendanceRecord,
   type AttendanceStatus,
   type ClubEvent,
+  type ClubMember,
   type EventReminderPreference,
   type KeyHolder,
   type ReminderLeadTime,
@@ -43,6 +51,7 @@ import { UserAvatar } from './UserAvatar';
 interface EventDetailPanelProps {
   event: ClubEvent | null;
   attendances: AttendanceRecord[];
+  clubMembers: ClubMember[];
   keyHolder: KeyHolder | null;
   currentUser: UserIdentity;
   savedReminder: EventReminderPreference | null;
@@ -81,6 +90,7 @@ const STATUS_ICONS: Record<AttendanceStatus, typeof CheckCircle2> = {
 export function EventDetailPanel({
   event,
   attendances,
+  clubMembers,
   keyHolder,
   currentUser,
   savedReminder,
@@ -102,6 +112,7 @@ export function EventDetailPanel({
   const [note, setNote] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus>('all');
   const [justSaved, setJustSaved] = useState(false);
+  const [copiedNudge, setCopiedNudge] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -148,6 +159,22 @@ export function EventDetailPanel({
     }
     return map;
   }, [attendances]);
+
+  useEffect(() => {
+    setCopiedNudge(false);
+  }, [event?.id, attendances.length, clubMembers.length]);
+
+  const unansweredMembers = useMemo(() => {
+    const answeredIds = new Set(attendances.map((a) => a.line_user_id));
+    return clubMembers
+      .filter((member) => !answeredIds.has(member.line_user_id))
+      .sort((a, b) => a.display_name.localeCompare(b.display_name, 'ja'));
+  }, [clubMembers, attendances]);
+
+  const nudgeMessage = useMemo(() => {
+    if (!event || unansweredMembers.length === 0) return '';
+    return buildUnansweredNudgeMessage({ event, unansweredMembers });
+  }, [event, unansweredMembers]);
 
   const filteredAttendances = useMemo(() => {
     const base =
@@ -220,6 +247,30 @@ export function EventDetailPanel({
   const handleConfirmDelete = async () => {
     await onDeleteEvent(event.id);
     setConfirmDelete(false);
+  };
+
+  const handleCopyNudge = async () => {
+    if (!nudgeMessage) return;
+    try {
+      await navigator.clipboard.writeText(nudgeMessage);
+      setCopiedNudge(true);
+      window.setTimeout(() => setCopiedNudge(false), 2600);
+    } catch {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = nudgeMessage;
+        textarea.setAttribute('readonly', '');
+        textarea.className = 'sr-only';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        setCopiedNudge(true);
+        window.setTimeout(() => setCopiedNudge(false), 2600);
+      } catch {
+        // ignore clipboard failure
+      }
+    }
   };
 
   return (
@@ -749,6 +800,135 @@ export function EventDetailPanel({
               );
             })}
           </ul>
+        )}
+      </div>
+
+      {/* Unanswered Members & LINE Nudge Copy */}
+      <div
+        id="unanswered-members"
+        className="px-5 py-5 sm:px-6 border-t border-[#F5ECE8] bg-[#FFFDFB] space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <UserCheck className="h-4 w-4 text-amber-600 shrink-0" />
+            <h3 className="font-cute text-base font-bold text-[#2B2523]">
+              未回答メンバー
+            </h3>
+            <span className="text-xs font-semibold text-amber-700 tabular-nums">
+              未回答（{unansweredMembers.length}名）
+            </span>
+          </div>
+          <span className="text-xs text-[#7C6F6B] tabular-nums">
+            登録メンバー {clubMembers.length}名中
+          </span>
+        </div>
+
+        {clubMembers.length === 0 ? (
+          <div className="py-5 px-4 text-center border border-dashed border-[#E6D6CF] rounded-2xl bg-white">
+            <p className="text-xs text-[#7C6F6B]">
+              メンバー名簿に登録されている部員がまだいません。
+            </p>
+          </div>
+        ) : unansweredMembers.length === 0 ? (
+          <div className="py-5 px-4 text-center border border-emerald-200/80 rounded-2xl bg-[#F3FBF7]">
+            <p className="font-cute text-sm font-bold text-emerald-900">
+              登録メンバーは全員回答済みです！
+            </p>
+            <p className="text-xs text-emerald-700 mt-0.5">
+              出欠確認が完了しています。
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {unansweredMembers.map((member) => {
+                const isMe = member.line_user_id === currentUser.userId;
+                return (
+                  <li
+                    key={member.line_user_id}
+                    className={`px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 ${
+                      isMe
+                        ? 'bg-[#FFF5F3] border-rose-200'
+                        : 'bg-white border-[#EFE3DD]'
+                    }`}
+                  >
+                    <UserAvatar
+                      name={member.display_name}
+                      pictureUrl={member.picture_url}
+                      seed={member.line_user_id}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-cute text-sm font-bold text-[#2B2523] truncate">
+                          {member.display_name}
+                        </span>
+                        {isMe && (
+                          <span className="text-[11px] font-semibold text-rose-600 shrink-0">
+                            (あなた)
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#8C7E79] truncate">
+                        {member.role || '部員'}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="p-4 rounded-2xl bg-[#FFF9F7] border border-[#EFE3DD] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div>
+                  <p className="font-cute text-xs font-bold text-[#2B2523]">
+                    LINE用 催促メッセージ
+                  </p>
+                  <p className="text-[11px] text-[#7C6F6B] mt-0.5">
+                    未回答メンバーの名前入りメッセージをコピーしてLINEグループに貼り付けられます。
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyNudge}
+                    className={`min-h-[42px] px-4 py-2 rounded-2xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                      copiedNudge
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-rose-500 hover:bg-rose-600 text-white shadow-xs'
+                    }`}
+                  >
+                    {copiedNudge ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <span>コピーしました！</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 shrink-0" />
+                        <span>LINE催促メッセージをコピー</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={getLineShareHref(nudgeMessage)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[42px] px-3.5 py-2 rounded-2xl border border-[#E6D6CF] bg-white hover:bg-[#FDF5F2] text-xs font-semibold text-[#5C514E] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    <span>LINEで送る</span>
+                  </a>
+                </div>
+              </div>
+
+              <pre className="p-3 rounded-xl bg-white border border-[#EFE3DD] text-xs text-[#4A3F3D] font-sans whitespace-pre-wrap break-words leading-relaxed">
+                {nudgeMessage}
+              </pre>
+            </div>
+          </div>
         )}
       </div>
     </section>

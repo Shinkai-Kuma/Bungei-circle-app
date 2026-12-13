@@ -202,7 +202,12 @@ export default function App() {
 
     setSelectedEventId((prev) => {
       if (prev && eventsRes.data.some((e) => e.id === prev)) return prev;
-      return eventsRes.data[0]?.id || null;
+      const now = Date.now();
+      const firstUpcoming = eventsRes.data.find((e) => {
+        const ms = new Date(e.event_date).getTime();
+        return Number.isNaN(ms) || ms >= now;
+      });
+      return firstUpcoming?.id || eventsRes.data[0]?.id || null;
     });
 
     setIsLoading(false);
@@ -610,7 +615,12 @@ export default function App() {
     setEvents(remaining);
     setAttendances((prev) => prev.filter((a) => a.event_id !== eventId));
     setRemindersByEvent(saveReminderPreference(null, eventId));
-    setSelectedEventId(remaining[0]?.id || null);
+    const now = Date.now();
+    const nextUpcoming = remaining.find((e) => {
+      const ms = new Date(e.event_date).getTime();
+      return Number.isNaN(ms) || ms >= now;
+    });
+    setSelectedEventId(nextUpcoming?.id || remaining[0]?.id || null);
     setMobileView('list');
 
     if (activeAlertEvent?.id === eventId) {
@@ -808,9 +818,28 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
           <a
             href="#key-status"
-            className="font-cute text-base sm:text-lg font-bold tracking-tight text-[#2B2523] whitespace-nowrap shrink-0"
+            className="font-cute text-base sm:text-lg font-bold tracking-tight text-[#2B2523] whitespace-nowrap shrink-0 inline-flex items-center gap-2"
           >
-            文芸サークル　メンバーアプリ
+            <span
+              aria-hidden="true"
+              className="h-7 w-7 rounded-xl bg-[#FFF0ED] border border-[#F5D5CE] flex items-center justify-center shrink-0"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
+                <path
+                  d="M4 6.5C4 5.4 4.9 4.5 6 4.5H11C11.6 4.5 12 4.9 12 5.5V19C12 18.2 11.2 17.5 10.2 17.5H6C4.9 17.5 4 16.6 4 15.5V6.5Z"
+                  fill="#FFE4E6"
+                  stroke="#E11D48"
+                  strokeWidth="1.7"
+                />
+                <path
+                  d="M20 6.5C20 5.4 19.1 4.5 18 4.5H13C12.4 4.5 12 4.9 12 5.5V19C12 18.2 12.8 17.5 13.8 17.5H18C19.1 17.5 20 16.6 20 15.5V6.5Z"
+                  fill="#FFFFFF"
+                  stroke="#E11D48"
+                  strokeWidth="1.7"
+                />
+              </svg>
+            </span>
+            <span>文芸サークル　メンバーアプリ</span>
           </a>
 
           <nav
@@ -1026,6 +1055,7 @@ export default function App() {
             <EventDetailPanel
               event={selectedEvent}
               attendances={selectedEventAttendances}
+              clubMembers={members}
               keyHolder={keyHolder}
               currentUser={currentUser}
               savedReminder={

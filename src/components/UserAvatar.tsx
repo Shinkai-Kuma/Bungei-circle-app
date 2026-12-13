@@ -29,7 +29,7 @@ export function UserAvatar({
         alt={`${name}のアイコン`}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className={`${SIZE_CLASSES[size]} shrink-0 rounded-full object-cover ring-1 ring-slate-200 bg-slate-100`}
+        className={`${SIZE_CLASSES[size]} shrink-0 rounded-full object-cover ring-2 ring-[#F5E1DA] bg-[#FFF5F2]`}
       />
     );
   }
@@ -37,7 +37,7 @@ export function UserAvatar({
   return (
     <div
       aria-hidden="true"
-      className={`${SIZE_CLASSES[size]} ${getAvatarTone(seed || name)} shrink-0 rounded-full flex items-center justify-center font-semibold tracking-tight ring-1 ring-black/5`}
+      className={`${SIZE_CLASSES[size]} ${getAvatarTone(seed || name)} shrink-0 rounded-full flex items-center justify-center font-cute font-bold tracking-tight ring-2 ring-white shadow-xs`}
     >
       {getInitials(name)}
     </div>

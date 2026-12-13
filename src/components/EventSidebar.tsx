@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Bell, CalendarPlus, ChevronRight, MapPin, Plus, X } from 'lucide-react';
 import {
   formatEventDateParts,
@@ -39,6 +39,8 @@ function getDefaultDateTimeLocal(daysAhead = 3, hours = 18, minutes = 30): strin
   )}:${pad(d.getMinutes())}`;
 }
 
+type EventListTab = 'upcoming' | 'past';
+
 export function EventSidebar({
   events,
   selectedEventId,
@@ -50,6 +52,8 @@ export function EventSidebar({
   onSelectEvent,
   onCreateEvent,
 }: EventSidebarProps) {
+  const [activeTab, setActiveTab] = useState<EventListTab>('upcoming');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState(() => getDefaultDateTimeLocal(3, 18, 30));
@@ -58,6 +62,48 @@ export function EventSidebar({
     getDefaultDateTimeLocal(2, 23, 59)
   );
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const { upcomingEvents, pastEvents } = useMemo(() => {
+    const upcoming: ClubEvent[] = [];
+    const past: ClubEvent[] = [];
+
+    for (const evt of events) {
+      const ms = new Date(evt.event_date).getTime();
+      if (!Number.isNaN(ms) && ms < nowMs) {
+        past.push(evt);
+      } else {
+        upcoming.push(evt);
+      }
+    }
+
+    upcoming.sort((a, b) => {
+      const aMs = new Date(a.event_date).getTime();
+      const bMs = new Date(b.event_date).getTime();
+      if (Number.isNaN(aMs)) return 1;
+      if (Number.isNaN(bMs)) return -1;
+      return aMs - bMs;
+    });
+
+    past.sort((a, b) => {
+      const aMs = new Date(a.event_date).getTime();
+      const bMs = new Date(b.event_date).getTime();
+      if (Number.isNaN(aMs)) return 1;
+      if (Number.isNaN(bMs)) return -1;
+      return bMs - aMs;
+    });
+
+    return { upcomingEvents: upcoming, pastEvents: past };
+  }, [events, nowMs]);
+
+  const displayedEvents =
+    activeTab === 'upcoming' ? upcomingEvents : pastEvents;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -75,6 +121,12 @@ export function EventSidebar({
     });
 
     if (ok) {
+      const createdMs = new Date(eventDate).getTime();
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      setActiveTab(
+        !Number.isNaN(createdMs) && createdMs < currentNow ? 'past' : 'upcoming'
+      );
       setTitle('');
       setLocation('');
       setEventDate(getDefaultDateTimeLocal(3, 18, 30));
@@ -95,7 +147,8 @@ export function EventSidebar({
             イベント一覧
           </h2>
           <p className="text-xs text-[#7C6F6B] mt-0.5 tabular-nums">
-            開催日順 · {events.length}件
+            {activeTab === 'upcoming' ? '開催日が近い順' : '新しい順'} · 全
+            {events.length}件
           </p>
         </div>
 
@@ -241,6 +294,39 @@ export function EventSidebar({
         </form>
       )}
 
+      <div
+        role="tablist"
+        aria-label="今後の予定と過去の活動の切り替え"
+        className="px-4 py-2.5 bg-[#FFFBF9] border-b border-[#F5ECE8] grid grid-cols-2 gap-1.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'upcoming'}
+          onClick={() => setActiveTab('upcoming')}
+          className={`min-h-[40px] px-3 py-2 rounded-2xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${
+            activeTab === 'upcoming'
+              ? 'bg-white text-[#2B2523] border border-[#E6D6CF] shadow-xs'
+              : 'text-[#6E605C] hover:text-[#2B2523] hover:bg-white/70 border border-transparent'
+          }`}
+        >
+          今後の予定（{upcomingEvents.length}件）
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'past'}
+          onClick={() => setActiveTab('past')}
+          className={`min-h-[40px] px-3 py-2 rounded-2xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${
+            activeTab === 'past'
+              ? 'bg-white text-[#2B2523] border border-[#E6D6CF] shadow-xs'
+              : 'text-[#6E605C] hover:text-[#2B2523] hover:bg-white/70 border border-transparent'
+          }`}
+        >
+          過去の活動（{pastEvents.length}件）
+        </button>
+      </div>
+
       {isLoading ? (
         <div className="divide-y divide-[#F5ECE8]">
           {[1, 2, 3].map((idx) => (
@@ -269,9 +355,33 @@ export function EventSidebar({
             最初のイベントを作成
           </button>
         </div>
+      ) : displayedEvents.length === 0 ? (
+        <div className="p-8 text-center space-y-3">
+          <p className="font-cute text-sm font-bold text-[#4A3F3D]">
+            {activeTab === 'upcoming'
+              ? '今後の予定はまだありません'
+              : '過去の活動はまだありません'}
+          </p>
+          <p className="text-xs text-[#7C6F6B]">
+            {activeTab === 'upcoming'
+              ? pastEvents.length > 0
+                ? '「イベント追加」から新しい予定を登録するか、「過去の活動」タブで以前の記録を確認できます。'
+                : '「イベント追加」ボタンから新しい予定を登録できます。'
+              : '開催日時を過ぎたイベントは自動的にこちらへ移動します。'}
+          </p>
+          {activeTab === 'upcoming' && (
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(true)}
+              className="min-h-[44px] px-5 py-2 text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-2xl transition-colors cursor-pointer"
+            >
+              新しい予定を追加
+            </button>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-[#F5ECE8]">
-          {events.map((event) => {
+          {displayedEvents.map((event) => {
             const parts = formatEventDateParts(event.event_date);
             const deadline = getDeadlineStatus(event.response_deadline);
             const responses = attendancesByEvent[event.id] || [];
@@ -280,6 +390,7 @@ export function EventSidebar({
             );
             const hasReminder = Boolean(remindersByEvent[event.id]);
             const isSelected = event.id === selectedEventId;
+            const isPastTab = activeTab === 'past';
 
             return (
               <li key={event.id}>
@@ -297,8 +408,8 @@ export function EventSidebar({
                     className={`w-12 h-13 rounded-2xl border overflow-hidden flex flex-col shrink-0 tabular-nums transition-colors ${
                       isSelected
                         ? 'border-rose-300 bg-white shadow-xs'
-                        : parts.isPast
-                        ? 'border-[#EFE3DD] bg-[#FAF6F4] opacity-75'
+                        : isPastTab || parts.isPast
+                        ? 'border-[#EFE3DD] bg-[#FAF6F4] opacity-80'
                         : 'border-[#EFE3DD] bg-white'
                     }`}
                   >

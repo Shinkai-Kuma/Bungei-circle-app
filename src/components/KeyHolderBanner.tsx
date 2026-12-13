@@ -14,10 +14,10 @@ function CuteKeyTagIllustration({ isMine }: { isMine: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className={`h-16 w-16 shrink-0 rounded-2xl flex items-center justify-center border transition-colors ${
+      className={`h-16 w-16 shrink-0 rounded-2xl flex items-center justify-center border shadow-xs transition-colors ${
         isMine
           ? 'bg-emerald-50 border-emerald-200'
-          : 'bg-[#FFF5E6] border-[#F5DCB8]'
+          : 'bg-[#FFF5E8] border-[#F6DEC0]'
       }`}
     >
       <svg
@@ -29,49 +29,46 @@ function CuteKeyTagIllustration({ isMine }: { isMine: boolean }) {
         {/* Keyring loop */}
         <circle
           cx="22"
-          cy="22"
+          cy="21"
           r="9"
           stroke={isMine ? '#059669' : '#D97706'}
-          strokeWidth="3.5"
+          strokeWidth="3.2"
           fill="#FFFFFF"
         />
         <circle
           cx="22"
-          cy="22"
+          cy="21"
           r="3.2"
           fill={isMine ? '#A7F3D0' : '#FDE68A'}
         />
         {/* Key shaft */}
         <path
-          d="M28.5 28.5L47 47"
+          d="M28.5 27.5L47.5 46.5"
           stroke={isMine ? '#059669' : '#D97706'}
-          strokeWidth="4"
+          strokeWidth="3.8"
           strokeLinecap="round"
         />
         {/* Key teeth */}
         <path
-          d="M41 41L45 37M45.5 45.5L50 41"
+          d="M41.5 40.5L45.5 36.5M46 45L50.5 40.5"
           stroke={isMine ? '#059669' : '#D97706'}
-          strokeWidth="3.5"
+          strokeWidth="3.4"
           strokeLinecap="round"
         />
-        {/* Cute house/club tag hanging off ring */}
-        <rect
-          x="14"
-          y="33"
-          width="17"
-          height="20"
-          rx="5"
-          transform="rotate(-12 14 33)"
+        {/* Cute ribbon bookmark tag hanging off ring */}
+        <path
+          d="M15 31C14.2 29.4 15.2 27.6 17 27.2L26.5 25C28.3 24.6 30 25.8 30.4 27.6L34.3 45.2L26.4 42.3L20.8 48.2L15 31Z"
           fill={isMine ? '#D1FAE5' : '#FFE4E6'}
           stroke={isMine ? '#10B981' : '#FB7185'}
           strokeWidth="2.2"
+          strokeLinejoin="round"
         />
+        {/* Tiny heart/clover dot on tag */}
         <circle
-          cx="20.5"
-          cy="38.5"
-          r="1.8"
-          fill={isMine ? '#059669' : '#E11D48'}
+          cx="22.8"
+          cy="34.2"
+          r="2"
+          fill={isMine ? '#059669' : '#F43F5E'}
         />
       </svg>
     </div>
