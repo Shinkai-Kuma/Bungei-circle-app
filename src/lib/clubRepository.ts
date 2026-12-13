@@ -986,3 +986,124 @@ function saveLocalDirectMessage(msg: DirectMessage): DirectMessage {
   writeLocalStore(STORAGE_KEYS.DIRECT_MESSAGES, next);
   return msg;
 }
+
+export async function withdrawFromClub(
+  user: UserIdentity
+): Promise<RepositoryResult<{ keyReset: boolean }>> {
+  const nowIso = new Date().toISOString();
+
+  if (supabase) {
+    try {
+      const [attRes, memRes, dmSenderRes, dmReceiverRes, keyRes] =
+        await Promise.all([
+          supabase
+            .from('attendances')
+            .delete()
+            .eq('line_user_id', user.userId),
+          supabase
+            .from('members')
+            .delete()
+            .eq('line_user_id', user.userId),
+          supabase
+            .from('direct_messages')
+            .delete()
+            .eq('sender_id', user.userId),
+          supabase
+            .from('direct_messages')
+            .delete()
+            .eq('receiver_id', user.userId),
+          supabase
+            .from('key_holder')
+            .update({
+              holder_name: '未設定',
+              line_user_id: 'init',
+              updated_at: nowIso,
+            })
+            .eq('id', 1)
+            .eq('line_user_id', user.userId)
+            .select('id'),
+        ]);
+
+      const firstError =
+        attRes.error ||
+        memRes.error ||
+        dmSenderRes.error ||
+        dmReceiverRes.error ||
+        keyRes.error;
+      if (firstError) throw firstError;
+
+      const localRes = withdrawLocalUser(user.userId, nowIso);
+      return {
+        data: {
+          keyReset: Boolean(keyRes.data && keyRes.data.length > 0) || localRes.keyReset,
+        },
+        source: 'supabase',
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Supabase withdrawal failed';
+      const localRes = withdrawLocalUser(user.userId, nowIso);
+      return {
+        data: localRes,
+        source: 'local_demo',
+        supabaseError: message,
+      };
+    }
+  }
+
+  const localRes = withdrawLocalUser(user.userId, nowIso);
+  return {
+    data: localRes,
+    source: 'local_demo',
+  };
+}
+
+function withdrawLocalUser(
+  userId: string,
+  nowIso: string
+): { keyReset: boolean } {
+  const defaults = getDefaultDemoData();
+
+  const existingAttendances = readLocalStore(
+    STORAGE_KEYS.ATTENDANCES,
+    defaults.attendances
+  );
+  writeLocalStore(
+    STORAGE_KEYS.ATTENDANCES,
+    existingAttendances.filter((a) => a.line_user_id !== userId)
+  );
+
+  const existingMembers = readLocalStore(STORAGE_KEYS.MEMBERS, defaults.members);
+  writeLocalStore(
+    STORAGE_KEYS.MEMBERS,
+    existingMembers.filter((m) => m.line_user_id !== userId)
+  );
+
+  const existingDms = readLocalStore(
+    STORAGE_KEYS.DIRECT_MESSAGES,
+    defaults.directMessages
+  );
+  writeLocalStore(
+    STORAGE_KEYS.DIRECT_MESSAGES,
+    existingDms.filter(
+      (dm) => dm.sender_id !== userId && dm.receiver_id !== userId
+    )
+  );
+
+  const currentKey = readLocalStore(
+    STORAGE_KEYS.KEY_HOLDER,
+    defaults.keyHolder
+  );
+  let keyReset = false;
+  if (currentKey && currentKey.line_user_id === userId) {
+    writeLocalStore(STORAGE_KEYS.KEY_HOLDER, {
+      id: 1,
+      holder_name: '未設定',
+      line_user_id: 'init',
+      updated_at: nowIso,
+    });
+    keyReset = true;
+  }
+
+  return { keyReset };
+}

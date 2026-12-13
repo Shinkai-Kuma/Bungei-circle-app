@@ -85,8 +85,12 @@ export function KeyHolderBanner({
   isClaiming,
   onClaimKey,
 }: KeyHolderBannerProps) {
+  const isUnset =
+    !keyHolder ||
+    keyHolder.line_user_id === 'init' ||
+    keyHolder.holder_name === '未設定';
   const isHeldByMe =
-    Boolean(keyHolder) && keyHolder?.line_user_id === currentUser.userId;
+    !isUnset && keyHolder?.line_user_id === currentUser.userId;
 
   return (
     <section
@@ -119,7 +123,7 @@ export function KeyHolderBanner({
 
             {isLoading ? (
               <div className="h-9 w-56 rounded-xl bg-[#F5ECE8] animate-pulse" />
-            ) : keyHolder ? (
+            ) : !isUnset && keyHolder ? (
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h1 className="font-cute text-2xl sm:text-3xl font-bold tracking-tight text-[#2B2523] truncate">
                   {keyHolder.holder_name}
@@ -136,9 +140,14 @@ export function KeyHolderBanner({
                 )}
               </div>
             ) : (
-              <h1 className="font-cute text-2xl sm:text-3xl font-bold tracking-tight text-[#A39590]">
-                まだ登録されていません
-              </h1>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="font-cute text-2xl sm:text-3xl font-bold tracking-tight text-[#A39590]">
+                  未設定
+                </h1>
+                <span className="text-sm text-[#7C6F6B]">
+                  カギを受け取ったらボタンを押してください
+                </span>
+              </div>
             )}
           </div>
         </div>

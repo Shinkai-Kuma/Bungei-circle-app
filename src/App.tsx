@@ -7,6 +7,8 @@ import { GuestIdentityBar } from './components/GuestIdentityBar';
 import { KeyHolderBanner } from './components/KeyHolderBanner';
 import { MemberDirectory } from './components/MemberDirectory';
 import { SetupGuideModal } from './components/SetupGuideModal';
+import { WithdrawCompleteView } from './components/WithdrawCompleteView';
+import { WithdrawModal } from './components/WithdrawModal';
 import { useClubIdentity } from './hooks/useClubIdentity';
 import {
   claimKeyHolder,
@@ -21,6 +23,7 @@ import {
   updateEvent,
   upsertAttendance,
   upsertMember,
+  withdrawFromClub,
 } from './lib/clubRepository';
 import {
   getUnreadCountByPartner,
@@ -64,6 +67,7 @@ export default function App() {
     canSwitchToLiff,
     canLoginWithLine,
     loginWithLine,
+    logoutLine,
   } = useClubIdentity();
 
   const [keyHolder, setKeyHolder] = useState<KeyHolder | null>(null);
@@ -116,6 +120,12 @@ export default function App() {
   const [dataSource, setDataSource] = useState<DataSourceMode>('local_demo');
   const [supabaseError, setSupabaseError] = useState<string | null>(null);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState<boolean>(false);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] =
+    useState<boolean>(false);
+  const [isWithdrawing, setIsWithdrawing] = useState<boolean>(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [isWithdrawnComplete, setIsWithdrawnComplete] =
+    useState<boolean>(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   const currentUserRef = useRef(currentUser);
@@ -417,7 +427,11 @@ export default function App() {
         });
       }
     }
-    if (keyHolder && !map.has(keyHolder.line_user_id)) {
+    if (
+      keyHolder &&
+      keyHolder.line_user_id !== 'init' &&
+      !map.has(keyHolder.line_user_id)
+    ) {
       map.set(keyHolder.line_user_id, {
         line_user_id: keyHolder.line_user_id,
         display_name: keyHolder.holder_name,
@@ -733,6 +747,60 @@ export default function App() {
     return true;
   };
 
+  const handleConfirmWithdraw = async () => {
+    setIsWithdrawing(true);
+    setWithdrawError(null);
+
+    const result = await withdrawFromClub(currentUser);
+    if (result.supabaseError && dataSource === 'supabase') {
+      setWithdrawError(`削除処理中にエラーが発生しました: ${result.supabaseError}`);
+      setIsWithdrawing(false);
+      return;
+    }
+
+    setAttendances((prev) =>
+      prev.filter((a) => a.line_user_id !== currentUser.userId)
+    );
+    setMembers((prev) =>
+      prev.filter((m) => m.line_user_id !== currentUser.userId)
+    );
+    setDirectMessages((prev) =>
+      prev.filter(
+        (dm) =>
+          dm.sender_id !== currentUser.userId &&
+          dm.receiver_id !== currentUser.userId
+      )
+    );
+    if (result.data.keyReset || keyHolder?.line_user_id === currentUser.userId) {
+      setKeyHolder({
+        id: 1,
+        holder_name: '未設定',
+        line_user_id: 'init',
+        updated_at: new Date().toISOString(),
+      });
+    }
+    if (selectedMemberId === currentUser.userId) {
+      setSelectedMemberId(null);
+    }
+    setIncomingDmAlert(null);
+
+    logoutLine();
+    setIsWithdrawing(false);
+    setIsWithdrawModalOpen(false);
+    setIsWithdrawnComplete(true);
+  };
+
+  if (isWithdrawnComplete) {
+    return (
+      <WithdrawCompleteView
+        onReturnToApp={() => {
+          setIsWithdrawnComplete(false);
+          loadAllData();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FDF8F6] text-[#2B2523]">
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
@@ -890,6 +958,10 @@ export default function App() {
           onUpdateGuestName={updateGuestName}
           onToggleForceGuest={setForceGuestMode}
           onLoginWithLine={loginWithLine}
+          onOpenWithdraw={() => {
+            setWithdrawError(null);
+            setIsWithdrawModalOpen(true);
+          }}
         />
 
         {/* Workspace Header Strip */}
@@ -1053,6 +1125,15 @@ export default function App() {
         dataSource={dataSource}
         supabaseError={supabaseError}
         onClose={() => setIsSetupModalOpen(false)}
+      />
+
+      <WithdrawModal
+        isOpen={isWithdrawModalOpen}
+        currentUser={currentUser}
+        isWithdrawing={isWithdrawing}
+        errorMessage={withdrawError}
+        onClose={() => setIsWithdrawModalOpen(false)}
+        onConfirm={handleConfirmWithdraw}
       />
     </div>
   );

@@ -14,6 +14,7 @@ interface GuestIdentityBarProps {
   onUpdateGuestName: (name: string) => void;
   onToggleForceGuest: (force: boolean) => void;
   onLoginWithLine: () => void;
+  onOpenWithdraw: () => void;
 }
 
 const SAMPLE_GUEST_NAMES = ['テスト太郎', '佐藤 陽菜', '高橋 颯太'];
@@ -29,6 +30,7 @@ export function GuestIdentityBar({
   onUpdateGuestName,
   onToggleForceGuest,
   onLoginWithLine,
+  onOpenWithdraw,
 }: GuestIdentityBarProps) {
   const isGuest = currentUser.mode === 'guest';
 
@@ -131,6 +133,14 @@ export function GuestIdentityBar({
             </span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenWithdraw}
+          className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-medium text-[#8C7E79] hover:text-rose-700 hover:bg-rose-50/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          サークルを脱退する
+        </button>
       </div>
     </section>
   );
