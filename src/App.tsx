@@ -17,6 +17,7 @@ import {
   fetchAllAttendances,
   fetchDirectMessages,
   fetchEvents,
+  fetchKeyHistory,
   fetchKeyHolder,
   fetchMembers,
   returnKeyHolder,
@@ -50,6 +51,7 @@ import type {
   DataSourceMode,
   DirectMessage,
   EventReminderPreference,
+  KeyHistoryEntry,
   KeyHolder,
   ReminderLeadTime,
 } from './types/club';
@@ -72,6 +74,7 @@ export default function App() {
   } = useClubIdentity();
 
   const [keyHolder, setKeyHolder] = useState<KeyHolder | null>(null);
+  const [keyHistory, setKeyHistory] = useState<KeyHistoryEntry[]>([]);
   const [events, setEvents] = useState<ClubEvent[]>([]);
   const [attendances, setAttendances] = useState<AttendanceRecord[]>([]);
   const [members, setMembers] = useState<ClubMember[]>([]);
@@ -168,15 +171,18 @@ export default function App() {
 
   const loadAllData = useCallback(async () => {
     setIsLoading(true);
-    const [keyRes, eventsRes, attRes, membersRes, dmRes] = await Promise.all([
-      fetchKeyHolder(),
-      fetchEvents(),
-      fetchAllAttendances(),
-      fetchMembers(),
-      fetchDirectMessages(),
-    ]);
+    const [keyRes, keyHistoryRes, eventsRes, attRes, membersRes, dmRes] =
+      await Promise.all([
+        fetchKeyHolder(),
+        fetchKeyHistory(),
+        fetchEvents(),
+        fetchAllAttendances(),
+        fetchMembers(),
+        fetchDirectMessages(),
+      ]);
 
     setKeyHolder(keyRes.data);
+    setKeyHistory(keyHistoryRes.data);
     setEvents(eventsRes.data);
     setAttendances(attRes.data);
     setMembers(membersRes.data);
@@ -265,6 +271,13 @@ export default function App() {
       )
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'key_history' },
+        () => {
+          fetchKeyHistory().then((res) => setKeyHistory(res.data));
+        }
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'events' },
         () => {
           fetchEvents().then((res) => setEvents(res.data));
@@ -327,6 +340,20 @@ export default function App() {
             }
             return updated;
           });
+        } catch {
+          // ignore malformed storage
+        }
+      }
+      if (e.key === 'circlelink_demo_key_holder_v1' && e.newValue) {
+        try {
+          setKeyHolder(JSON.parse(e.newValue) as KeyHolder);
+        } catch {
+          // ignore malformed storage
+        }
+      }
+      if (e.key === 'circlelink_demo_key_history_v1' && e.newValue) {
+        try {
+          setKeyHistory(JSON.parse(e.newValue) as KeyHistoryEntry[]);
         } catch {
           // ignore malformed storage
         }
@@ -531,6 +558,12 @@ export default function App() {
     setIsClaimingKey(true);
     const result = await claimKeyHolder(currentUser);
     setKeyHolder(result.data);
+    setKeyHistory((prev) =>
+      [result.historyEntry, ...prev.filter((h) => h.id !== result.historyEntry.id)].slice(
+        0,
+        50
+      )
+    );
     if (result.supabaseError) {
       setSupabaseError(result.supabaseError);
     }
@@ -540,8 +573,14 @@ export default function App() {
 
   const handleReturnKey = async () => {
     setIsReturningKey(true);
-    const result = await returnKeyHolder();
+    const result = await returnKeyHolder(currentUser, keyHolder);
     setKeyHolder(result.data);
+    setKeyHistory((prev) =>
+      [result.historyEntry, ...prev.filter((h) => h.id !== result.historyEntry.id)].slice(
+        0,
+        50
+      )
+    );
     if (result.supabaseError) {
       setSupabaseError(result.supabaseError);
     }
@@ -802,6 +841,13 @@ export default function App() {
         updated_at: new Date().toISOString(),
       });
     }
+    setKeyHistory((prev) =>
+      prev.filter(
+        (entry) =>
+          entry.line_user_id !== currentUser.userId &&
+          entry.actor_id !== currentUser.userId
+      )
+    );
     if (selectedMemberId === currentUser.userId) {
       setSelectedMemberId(null);
     }
@@ -982,6 +1028,8 @@ export default function App() {
         {/* Top Focal Anchor: Clubroom Key Status */}
         <KeyHolderBanner
           keyHolder={keyHolder}
+          keyHistory={keyHistory}
+          clubMembers={mergedMembers}
           currentUser={currentUser}
           isLoading={isLoading}
           isClaiming={isClaimingKey}

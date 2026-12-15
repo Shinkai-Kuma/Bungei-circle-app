@@ -1,9 +1,22 @@
-import { Check, KeyRound, Loader2, RotateCcw } from 'lucide-react';
-import { formatRelativeTimeJa, formatUpdatedTimestamp } from '../lib/formatters';
-import type { KeyHolder, UserIdentity } from '../types/club';
+import { useMemo, useState } from 'react';
+import { Check, ChevronDown, History, KeyRound, Loader2, RotateCcw } from 'lucide-react';
+import {
+  formatEventDateParts,
+  formatRelativeTimeJa,
+  formatUpdatedTimestamp,
+} from '../lib/formatters';
+import type {
+  ClubMember,
+  KeyHistoryEntry,
+  KeyHolder,
+  UserIdentity,
+} from '../types/club';
+import { UserAvatar } from './UserAvatar';
 
 interface KeyHolderBannerProps {
   keyHolder: KeyHolder | null;
+  keyHistory: KeyHistoryEntry[];
+  clubMembers?: ClubMember[];
   currentUser: UserIdentity;
   isLoading: boolean;
   isClaiming: boolean;
@@ -79,6 +92,8 @@ function CuteKeyTagIllustration({ isMine }: { isMine: boolean }) {
 
 export function KeyHolderBanner({
   keyHolder,
+  keyHistory,
+  clubMembers = [],
   currentUser,
   isLoading,
   isClaiming,
@@ -86,6 +101,18 @@ export function KeyHolderBanner({
   onClaimKey,
   onReturnKey,
 }: KeyHolderBannerProps) {
+  const [showHistory, setShowHistory] = useState(false);
+
+  const memberPictureById = useMemo(() => {
+    const map: Record<string, string | null | undefined> = {};
+    for (const member of clubMembers) {
+      map[member.line_user_id] = member.picture_url;
+    }
+    return map;
+  }, [clubMembers]);
+
+  const latestEntry = keyHistory[0] || null;
+
   const isUnset =
     !keyHolder ||
     keyHolder.line_user_id === 'init' ||
@@ -196,6 +223,126 @@ export function KeyHolderBanner({
             </span>
           </button>
         </div>
+      </div>
+
+      {/* Key Status History Toggle & Expandable Timeline */}
+      <div className="mt-4 pt-3.5 border-t border-[#F2E6DF]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowHistory((prev) => !prev)}
+            aria-expanded={showHistory}
+            aria-controls="key-history-list"
+            className="min-h-[40px] px-3 py-1.5 -ml-2 rounded-xl hover:bg-[#FAF1EC] text-xs font-semibold text-[#5C514E] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <History className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>鍵の状況履歴</span>
+            <span className="font-mono tabular-nums text-[#8C7E79]">
+              ({keyHistory.length}件)
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-[#8C7E79] transition-transform duration-150 ${
+                showHistory ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {!showHistory && latestEntry && (
+            <p className="text-xs text-[#7C6F6B] truncate max-w-full sm:max-w-md">
+              最新:{' '}
+              <span className="font-semibold text-[#4A3F3D]">
+                {latestEntry.actor_name}
+              </span>{' '}
+              さんが{latestEntry.action === 'claim' ? '受取' : '返却'}（
+              <span className="font-mono tabular-nums">
+                {formatUpdatedTimestamp(latestEntry.recorded_at)}
+              </span>
+              ）
+            </p>
+          )}
+        </div>
+
+        {showHistory && (
+          <div id="key-history-list" className="mt-3">
+            {keyHistory.length === 0 ? (
+              <div className="py-5 px-4 text-center rounded-2xl border border-dashed border-[#E6D6CF] bg-white/80">
+                <p className="text-xs text-[#7C6F6B]">
+                  まだ鍵の受け取り・返却履歴はありません。
+                </p>
+              </div>
+            ) : (
+              <ul className="max-h-72 overflow-y-auto divide-y divide-[#F5ECE8] border border-[#EFE3DD] rounded-2xl bg-white">
+                {keyHistory.map((entry) => {
+                  const isClaim = entry.action === 'claim';
+                  const isActorMe = entry.actor_id === currentUser.userId;
+                  const dateParts = formatEventDateParts(entry.recorded_at);
+                  const relative = formatRelativeTimeJa(entry.recorded_at);
+                  const returnedAnotherUsersKey =
+                    !isClaim &&
+                    entry.holder_name &&
+                    entry.holder_name !== entry.actor_name;
+
+                  return (
+                    <li
+                      key={entry.id}
+                      className="px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <UserAvatar
+                          name={entry.actor_name}
+                          pictureUrl={memberPictureById[entry.actor_id]}
+                          seed={entry.actor_id}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-cute text-sm font-bold text-[#2B2523] truncate">
+                              {entry.actor_name}
+                            </span>
+                            {isActorMe && (
+                              <span className="text-[11px] font-semibold text-emerald-700">
+                                (あなた)
+                              </span>
+                            )}
+                            <span
+                              className={`text-xs font-semibold ${
+                                isClaim ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {isClaim
+                                ? 'カギを受け取りました'
+                                : returnedAnotherUsersKey
+                                ? `${entry.holder_name}さんのカギを返却しました`
+                                : 'カギを返却しました'}
+                            </span>
+                          </div>
+                          <p className="text-xs font-mono tabular-nums text-[#7C6F6B] mt-0.5">
+                            {dateParts.fullText}
+                            {relative && (
+                              <span className="font-sans text-[#A39590] ml-2">
+                                ({relative})
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-xl border whitespace-nowrap ${
+                          isClaim
+                            ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
+                            : 'bg-rose-50/90 border-rose-200 text-rose-800'
+                        }`}
+                      >
+                        {isClaim ? '受取' : '返却'}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

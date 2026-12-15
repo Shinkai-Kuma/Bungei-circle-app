@@ -16,6 +16,18 @@ export interface KeyHolder {
   updated_at: string;
 }
 
+export type KeyActionType = 'claim' | 'return';
+
+export interface KeyHistoryEntry {
+  id: string;
+  action: KeyActionType;
+  holder_name: string;
+  line_user_id: string;
+  actor_name: string;
+  actor_id: string;
+  recorded_at: string;
+}
+
 export interface ClubEvent {
   id: string;
   title: string;

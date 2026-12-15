@@ -6,12 +6,15 @@ import type {
   ClubMember,
   DataSourceMode,
   DirectMessage,
+  KeyActionType,
+  KeyHistoryEntry,
   KeyHolder,
   UserIdentity,
 } from '../types/club';
 
 const STORAGE_KEYS = {
   KEY_HOLDER: 'circlelink_demo_key_holder_v1',
+  KEY_HISTORY: 'circlelink_demo_key_history_v1',
   EVENTS: 'circlelink_demo_events_v1',
   ATTENDANCES: 'circlelink_demo_attendances_v1',
   MEMBERS: 'circlelink_demo_members_v1',
@@ -74,18 +77,31 @@ CREATE TABLE IF NOT EXISTS public.direct_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 6. カギ状況履歴テーブル (受取・返却の日時と人物を記録)
+CREATE TABLE IF NOT EXISTS public.key_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  action TEXT NOT NULL CHECK (action IN ('claim', 'return')),
+  holder_name TEXT NOT NULL,
+  line_user_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- RLS (サークル内LIFF利用向けのシンプルなポリシー例)
 ALTER TABLE public.key_holder ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.attendances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.direct_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.key_history ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Allow public read/write on key_holder" ON public.key_holder FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public read/write on events" ON public.events FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public read/write on attendances" ON public.attendances FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public read/write on members" ON public.members FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public read/write on direct_messages" ON public.direct_messages FOR ALL USING (true) WITH CHECK (true);`;
+CREATE POLICY "Allow public read/write on direct_messages" ON public.direct_messages FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public read/write on key_history" ON public.key_history FOR ALL USING (true) WITH CHECK (true);`;
 
 function normalizeStatus(raw: string): AttendanceStatus {
   const s = (raw || '').trim().toLowerCase();
@@ -98,6 +114,7 @@ function normalizeStatus(raw: string): AttendanceStatus {
 
 function getDefaultDemoData(): {
   keyHolder: KeyHolder;
+  keyHistory: KeyHistoryEntry[];
   events: ClubEvent[];
   attendances: AttendanceRecord[];
   members: ClubMember[];
@@ -117,6 +134,36 @@ function getDefaultDemoData(): {
     line_user_id: 'demo_user_takahashi',
     updated_at: new Date(now.getTime() - 1000 * 60 * 95).toISOString(),
   };
+
+  const keyHistory: KeyHistoryEntry[] = [
+    {
+      id: 'kh-1',
+      action: 'claim',
+      holder_name: '高橋 颯太',
+      line_user_id: 'demo_user_takahashi',
+      actor_name: '高橋 颯太',
+      actor_id: 'demo_user_takahashi',
+      recorded_at: new Date(now.getTime() - 1000 * 60 * 95).toISOString(),
+    },
+    {
+      id: 'kh-2',
+      action: 'return',
+      holder_name: '鈴木 結衣',
+      line_user_id: 'demo_user_suzuki',
+      actor_name: '鈴木 結衣',
+      actor_id: 'demo_user_suzuki',
+      recorded_at: addDays(-1, 20, 15),
+    },
+    {
+      id: 'kh-3',
+      action: 'claim',
+      holder_name: '鈴木 結衣',
+      line_user_id: 'demo_user_suzuki',
+      actor_name: '鈴木 結衣',
+      actor_id: 'demo_user_suzuki',
+      recorded_at: addDays(-2, 16, 40),
+    },
+  ];
 
   const events: ClubEvent[] = [
     {
@@ -274,7 +321,7 @@ function getDefaultDemoData(): {
     },
   ];
 
-  return { keyHolder, events, attendances, members, directMessages };
+  return { keyHolder, keyHistory, events, attendances, members, directMessages };
 }
 
 function readLocalStore<T>(key: string, fallback: T): T {
@@ -334,6 +381,31 @@ function mapMessageRow(row: Record<string, unknown>): DirectMessage {
   };
 }
 
+function mapKeyHistoryRow(row: Record<string, unknown>): KeyHistoryEntry {
+  const rawAction = String(row.action || 'claim');
+  const action: KeyActionType = rawAction === 'return' ? 'return' : 'claim';
+  return {
+    id: String(row.id),
+    action,
+    holder_name: String(row.holder_name || ''),
+    line_user_id: String(row.line_user_id || ''),
+    actor_name: String(row.actor_name || row.holder_name || ''),
+    actor_id: String(row.actor_id || row.line_user_id || ''),
+    recorded_at: String(row.recorded_at || new Date().toISOString()),
+  };
+}
+
+function isMissingKeyHistoryTableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err && typeof err.code === 'string' ? err.code : '';
+  const msg = 'message' in err && typeof err.message === 'string' ? err.message : '';
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('key_history')
+  );
+}
+
 function isMissingDeadlineColumnError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const msg =
@@ -347,6 +419,10 @@ export interface RepositoryResult<T> {
   data: T;
   source: DataSourceMode;
   supabaseError?: string;
+}
+
+export interface KeyMutationResult extends RepositoryResult<KeyHolder> {
+  historyEntry: KeyHistoryEntry;
 }
 
 export async function fetchKeyHolder(): Promise<RepositoryResult<KeyHolder | null>> {
@@ -389,12 +465,109 @@ export async function fetchKeyHolder(): Promise<RepositoryResult<KeyHolder | nul
   };
 }
 
-export async function claimKeyHolder(user: UserIdentity): Promise<RepositoryResult<KeyHolder>> {
+export async function fetchKeyHistory(): Promise<RepositoryResult<KeyHistoryEntry[]>> {
+  const defaults = getDefaultDemoData();
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('key_history')
+        .select('id, action, holder_name, line_user_id, actor_name, actor_id, recorded_at')
+        .order('recorded_at', { ascending: false })
+        .limit(50);
+
+      if (error) {
+        if (isMissingKeyHistoryTableError(error)) {
+          return {
+            data: readLocalStore(STORAGE_KEYS.KEY_HISTORY, []),
+            source: 'local_demo',
+          };
+        }
+        throw error;
+      }
+
+      return {
+        data: (data || []).map((row) =>
+          mapKeyHistoryRow(row as Record<string, unknown>)
+        ),
+        source: 'supabase',
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Supabase key_history fetch failed';
+      return {
+        data: readLocalStore(STORAGE_KEYS.KEY_HISTORY, defaults.keyHistory),
+        source: 'local_demo',
+        supabaseError: message,
+      };
+    }
+  }
+
+  const localHistory = readLocalStore(STORAGE_KEYS.KEY_HISTORY, defaults.keyHistory);
+  return {
+    data: [...localHistory].sort(
+      (a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime()
+    ),
+    source: 'local_demo',
+  };
+}
+
+async function appendKeyHistory(entryInput: Omit<KeyHistoryEntry, 'id'>): Promise<KeyHistoryEntry> {
+  const localEntry: KeyHistoryEntry = {
+    id: `kh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ...entryInput,
+  };
+
+  const defaults = getDefaultDemoData();
+  const saveLocally = (entry: KeyHistoryEntry) => {
+    const existing = readLocalStore(
+      STORAGE_KEYS.KEY_HISTORY,
+      supabase ? [] : defaults.keyHistory
+    );
+    const next = [entry, ...existing].slice(0, 50);
+    writeLocalStore(STORAGE_KEYS.KEY_HISTORY, next);
+  };
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('key_history')
+        .insert(entryInput)
+        .select('id, action, holder_name, line_user_id, actor_name, actor_id, recorded_at')
+        .single();
+
+      if (error) {
+        saveLocally(localEntry);
+        return localEntry;
+      }
+
+      const saved = mapKeyHistoryRow(data as Record<string, unknown>);
+      return saved;
+    } catch {
+      saveLocally(localEntry);
+      return localEntry;
+    }
+  }
+
+  saveLocally(localEntry);
+  return localEntry;
+}
+
+export async function claimKeyHolder(user: UserIdentity): Promise<KeyMutationResult> {
+  const nowIso = new Date().toISOString();
   const payload: KeyHolder = {
     id: 1,
     holder_name: user.displayName,
     line_user_id: user.userId,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
+  };
+
+  const historyInput: Omit<KeyHistoryEntry, 'id'> = {
+    action: 'claim',
+    holder_name: user.displayName,
+    line_user_id: user.userId,
+    actor_name: user.displayName,
+    actor_id: user.userId,
+    recorded_at: nowIso,
   };
 
   if (supabase) {
@@ -407,32 +580,63 @@ export async function claimKeyHolder(user: UserIdentity): Promise<RepositoryResu
 
       if (error) throw error;
 
+      const updated: KeyHolder = {
+        id: Number(data.id),
+        holder_name: String(data.holder_name),
+        line_user_id: String(data.line_user_id),
+        updated_at: String(data.updated_at),
+      };
+      const historyEntry = await appendKeyHistory({
+        ...historyInput,
+        recorded_at: updated.updated_at,
+      });
+
       return {
-        data: {
-          id: Number(data.id),
-          holder_name: String(data.holder_name),
-          line_user_id: String(data.line_user_id),
-          updated_at: String(data.updated_at),
-        },
+        data: updated,
+        historyEntry,
         source: 'supabase',
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Supabase key_holder update failed';
       writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
-      return { data: payload, source: 'local_demo', supabaseError: message };
+      const historyEntry = await appendKeyHistory(historyInput);
+      return { data: payload, historyEntry, source: 'local_demo', supabaseError: message };
     }
   }
 
   writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
-  return { data: payload, source: 'local_demo' };
+  const historyEntry = await appendKeyHistory(historyInput);
+  return { data: payload, historyEntry, source: 'local_demo' };
 }
 
-export async function returnKeyHolder(): Promise<RepositoryResult<KeyHolder>> {
+export async function returnKeyHolder(
+  actor?: UserIdentity,
+  previousHolder?: KeyHolder | null
+): Promise<KeyMutationResult> {
+  const nowIso = new Date().toISOString();
   const payload: KeyHolder = {
     id: 1,
     holder_name: '未設定',
     line_user_id: 'init',
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
+  };
+
+  const hasPreviousHolder =
+    Boolean(previousHolder) &&
+    previousHolder?.line_user_id !== 'init' &&
+    previousHolder?.holder_name !== '未設定';
+
+  const historyInput: Omit<KeyHistoryEntry, 'id'> = {
+    action: 'return',
+    holder_name: hasPreviousHolder
+      ? String(previousHolder?.holder_name)
+      : actor?.displayName || 'メンバー',
+    line_user_id: hasPreviousHolder
+      ? String(previousHolder?.line_user_id)
+      : actor?.userId || 'unknown',
+    actor_name: actor?.displayName || (hasPreviousHolder ? String(previousHolder?.holder_name) : 'メンバー'),
+    actor_id: actor?.userId || (hasPreviousHolder ? String(previousHolder?.line_user_id) : 'unknown'),
+    recorded_at: nowIso,
   };
 
   if (supabase) {
@@ -445,25 +649,34 @@ export async function returnKeyHolder(): Promise<RepositoryResult<KeyHolder>> {
 
       if (error) throw error;
 
+      const updated: KeyHolder = {
+        id: Number(data.id),
+        holder_name: String(data.holder_name),
+        line_user_id: String(data.line_user_id),
+        updated_at: String(data.updated_at),
+      };
+      const historyEntry = await appendKeyHistory({
+        ...historyInput,
+        recorded_at: updated.updated_at,
+      });
+
       return {
-        data: {
-          id: Number(data.id),
-          holder_name: String(data.holder_name),
-          line_user_id: String(data.line_user_id),
-          updated_at: String(data.updated_at),
-        },
+        data: updated,
+        historyEntry,
         source: 'supabase',
       };
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Supabase key_holder return failed';
       writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
-      return { data: payload, source: 'local_demo', supabaseError: message };
+      const historyEntry = await appendKeyHistory(historyInput);
+      return { data: payload, historyEntry, source: 'local_demo', supabaseError: message };
     }
   }
 
   writeLocalStore(STORAGE_KEYS.KEY_HOLDER, payload);
-  return { data: payload, source: 'local_demo' };
+  const historyEntry = await appendKeyHistory(historyInput);
+  return { data: payload, historyEntry, source: 'local_demo' };
 }
 
 export async function fetchEvents(): Promise<RepositoryResult<ClubEvent[]>> {
@@ -1071,6 +1284,16 @@ export async function withdrawFromClub(
         keyRes.error;
       if (firstError) throw firstError;
 
+      // Best-effort cleanup of key_history if table exists
+      try {
+        await Promise.all([
+          supabase.from('key_history').delete().eq('line_user_id', user.userId),
+          supabase.from('key_history').delete().eq('actor_id', user.userId),
+        ]);
+      } catch {
+        // ignore if key_history table has not been created yet
+      }
+
       const localRes = withdrawLocalUser(user.userId, nowIso);
       return {
         data: {
@@ -1143,6 +1366,17 @@ function withdrawLocalUser(
     });
     keyReset = true;
   }
+
+  const existingKeyHistory = readLocalStore(
+    STORAGE_KEYS.KEY_HISTORY,
+    defaults.keyHistory
+  );
+  writeLocalStore(
+    STORAGE_KEYS.KEY_HISTORY,
+    existingKeyHistory.filter(
+      (entry) => entry.line_user_id !== userId && entry.actor_id !== userId
+    )
+  );
 
   return { keyReset };
 }
